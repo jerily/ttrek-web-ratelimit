@@ -1,0 +1,46 @@
+{
+  "entries": [
+    {
+      "key": "title",
+      "translations": {
+        "en": "Rate limit policy"
+      }
+    },
+    {
+      "key": "scope",
+      "translations": {
+        "en": "Scope"
+      }
+    },
+    {
+      "key": "ip",
+      "translations": {
+        "en": "Requests per IP"
+      }
+    },
+    {
+      "key": "session",
+      "translations": {
+        "en": "Requests per signed-in session"
+      }
+    },
+    {
+      "key": "window",
+      "translations": {
+        "en": "Window (seconds)"
+      }
+    },
+    {
+      "key": "global_rule",
+      "translations": {
+        "en": "All routes"
+      }
+    },
+    {
+      "key": "disabled",
+      "translations": {
+        "en": "Off"
+      }
+    }
+  ]
+}

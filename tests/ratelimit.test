@@ -1,0 +1,57 @@
+package require tcltest
+package require ttrek-web-user 3.0.0
+package require ttrek-web-ratelimit
+namespace import ::tcltest::test
+# Exercise the same safe command boundary as the host with a deterministic store.
+proc test_cache {prefix operation key args} {
+    global records
+    set key "$prefix:$key"
+    switch -- $operation {
+        sliding_window_consume {return [expr {[incr records($key)] <= [lindex $args 1]}]}
+        default {error "Unexpected operation"}
+    }
+}
+set cache [list test_cache first]
+
+
+proc limit_reply {request context params} {return {statusCode 200 body ok}}
+test sliding-window {rules follow the mounted route pattern and isolate clients, sessions and tenants} -setup {
+    set ::env(ENV) LOCAL
+    set db [::ttrek::web::user::connect {db_dialect sqlite sqlite_path :memory:}]
+    ::ttrek::web::user::initdb $db {db_dialect sqlite}
+    set aead [tink::register_keyset [tink::aead::create_keyset AES256_GCM]]
+    set mac [tink::register_keyset [tink::mac::create_keyset HMAC_SHA256]]
+    set store [::ttrek::web::user::create -connection $db -config [dict create db_dialect sqlite require_email_delivery false aws_email_enabled false tenant first-[clock microseconds] aead $aead mac $mac email_hash_salt test]]
+    set router [::tpathexp::router]
+    set auth [dict get [::ttrek::web::user::mount $router [dict create options [dict create -store $store -config {prefix /account origin https://example.test}]]] service]
+    set token [::ttrek::web::user::new_session $store auth member]
+    set cookie [lindex [split [dict get [::ttrek::web::user::set_cookie $auth {} $token] headers Set-Cookie] {;}] 0]
+    set config [dict create ip_limit 0 route_limits {{"GET /items/:id":{"ip_limit":2,"session_limit":1}}}]
+    set service [::ttrek::web::ratelimit::mount $router -cache $cache -settings $config -user $auth]
+    $router add GET /items/:id limit_reply
+    $router add GET /other limit_reply
+} -body {
+    set codes {}
+    foreach {path ip cookies} [list /items/1 first $cookie /items/2 second $cookie /items/2 first {} /items/3 first {} /other first {}] {
+        set response [$router dispatch [dict create method GET path $path headers [dict create cookie $cookies]] [dict create addr $ip]]
+        lappend codes [dict get $response statusCode]
+        if {[dict get $response statusCode] == 429} {set retry [dict get $response headers Retry-After]}
+    }
+    set other [dict replace $store -tenant another-[clock microseconds]]
+    set input {method GET path /items/1 headers {}}
+    set new [expr {[::ttrek::web::adapters::enforce_enter [dict replace $service -cache {test_cache second}] \
+        $router [dict replace $auth -store $other] {addr first} $input] eq $input}]
+    set failedMount [dict replace $service -cache {error offline}]
+    catch {::ttrek::web::adapters::enforce_enter $failedMount $router $auth {addr first} $input} message options
+    if {[dict get $options statusCode] != 503} {error "Expected an unavailable limiter"}
+    set rows [::tjson::typed_to_simple [dict get [::ttrek::web::ratelimit::fields $service {} {} {}] rules]]
+    list $codes $retry $new [lmap row $rows {dict get $row name}]
+} -cleanup {
+    $router destroy
+    ::tpersist::db_disconnect $db
+    foreach handle [list $aead $mac] {tink::unregister_keyset $handle}
+} -result {{200 429 200 429 200} 60 1 {global {GET /items/:id}}}
+
+set failed $::tcltest::numTests(Failed)
+::tcltest::cleanupTests
+exit [expr {$failed > 0}]

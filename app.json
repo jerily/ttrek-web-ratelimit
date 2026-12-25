@@ -1,0 +1,80 @@
+{
+  "format": "ttrek-web-app/1",
+  "package": "ttrek-web-ratelimit",
+  "summary": "Apply and inspect tenant-scoped rate limits.",
+  "mount": {
+    "command": "::ttrek::web::ratelimit::mount",
+    "prefix": {
+      "option": "-prefix",
+      "default": "/ratelimit",
+      "allowRoot": false
+    },
+    "docs": "README.md",
+    "requires": [
+      "ttrek-web-user"
+    ]
+  },
+  "inputs": {
+    "settings.ip_limit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "default": 100,
+      "summary": "Maximum requests per IP in one window. Zero disables this rule."
+    },
+    "settings.session_limit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "default": 0,
+      "summary": "Maximum requests per authenticated session in one window."
+    },
+    "settings.window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 60,
+      "summary": "Length of the sliding window in seconds."
+    },
+    "settings.route_limits": {
+      "type": "string",
+      "default": "{}",
+      "summary": "JSON object keyed by HTTP method and mounted route pattern, with ip_limit, session_limit and window_seconds for each rule."
+    }
+  },
+  "router": {
+    "engine": "tpathexp",
+    "strict": true
+  },
+  "routerMiddleware": [],
+  "routes": [],
+  "widgets": {
+    "namespace": "ratelimit",
+    "elements": {
+      "policy": {
+        "template": "policy.jinja",
+        "access": {
+          "permission": "ratelimit.view"
+        },
+        "catalog": "ratelimit_ui",
+        "prepare": [
+          "::ttrek::web::ratelimit::fields",
+          {
+            "bind": "config"
+          }
+        ]
+      }
+    }
+  },
+  "placements": [
+    {
+      "widget": "ratelimit/policy",
+      "into": [
+        "console/admin"
+      ],
+      "display": "detail",
+      "labelKey": "ratelimit_ui:title",
+      "order": 210
+    }
+  ]
+}

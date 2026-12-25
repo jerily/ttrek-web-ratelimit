@@ -1,0 +1,6 @@
+{% include "widgets.jinja" %}
+<div class="console-table" role="region" aria-label="{{ widget("ratelimit_ui:title") }}" tabindex="0"><table><thead><tr>{% for key in ["scope","ip","session","window"] %}<th scope="col">{{ widget("ratelimit_ui:" ~ key) }}</th>{% endfor %}</tr></thead><tbody>
+{% for rule in rules %}<tr><th scope="row">{% if rule.name == "global" %}{{ widget("ratelimit_ui:global_rule") }}{% else %}{{ rule.name }}{% endif %}</th>
+<td>{% if rule.ip_limit == "0" %}{{ widget("ratelimit_ui:disabled") }}{% else %}{{ rule.ip_limit }}{% endif %}</td>
+<td>{% if rule.session_limit == "0" %}{{ widget("ratelimit_ui:disabled") }}{% else %}{{ rule.session_limit }}{% endif %}</td>
+<td>{{ rule.window_seconds }}</td></tr>{% endfor %}</tbody></table></div>
